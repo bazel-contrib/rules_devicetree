@@ -92,6 +92,28 @@ sh_test(
     data = [":extra_dtcopts"],
 )
 
+# Checks that a .dtb source is rewritten with default_dtcopts and dtcopts
+# applied. dtc re-packs the input, so its 1024 byte alignment is dropped: the
+# 72 byte tree gets 4096 bytes of padding, then is aligned up to 1024.
+dtb(
+    name = "padded_empty",
+    srcs = [":empty"],
+    dtcopts = [
+        "-p",
+        "0x1000",
+    ],
+)
+
+sh_test(
+    name = "padded_empty_dtb_is_5120_bytes",
+    srcs = ["@rules_devicetree_test_utils//:check_file_size.sh"],
+    args = [
+        "$(rootpath :padded_empty)",
+        "5120",
+    ],
+    data = [":padded_empty"],
+)
+
 dtb_composite(
     name = "composite",
     base = ":empty",

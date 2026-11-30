@@ -234,3 +234,42 @@ Similarly, the `out` attribute is optional, and defaults to `[name].dtb`.
 
 For a concrete example, see
 [e2e/smoke/BUILD](../e2e/smoke/BUILD).
+
+### Padding or aligning the composite
+
+`fdtoverlay` packs its output, so the composite DTB has no free space. If the
+bootloader writes into the devicetree at boot time (for example,
+`/chosen/bootargs` or the initrd address), it needs headroom after the packed
+data. Padding the base with `dtb(dtcopts = ["-p", ...])` does not survive the
+merge. Instead, pass the composite to `dtb()` as a `.dtb` source. Example:
+
+```starlark
+dtb_composite(
+    name = "composite",
+    base = ":foo",
+    overlays = [":bar"],
+)
+
+dtb(
+    name = "padded",
+    srcs = [":composite"],
+    dtcopts = ["-p", "0x1000"],
+)
+```
+
+This uses `fdtoverlay` to apply `bar.dtbo` on top of `foo.dtb`, then `dtc`
+to add 4096 bytes of padding, creating `padded.dtb`.
+
+A `.dtb` source is not preprocessed, so `preprocessopts` is an error on it
+and `default_preprocessopts` are ignored. `.dtsi` and `.h` files in `srcs`
+and `deps` have no effect either. `default_dtcopts` from
+`devicetree_toolchain()` and `dtcopts` are applied as usual. `dtc` detects the
+input format from the blob itself, so if `default_dtcopts` sets `-I dts`,
+override it with `dtcopts = ["-I", "dtb", ...]`.
+
+This works for any `.dtb`, including prebuilt ones. When the prebuilt blob is
+in the same package, set `out` so the output does not clash with the source
+file.
+
+For a concrete example, see
+[e2e/smoke/BUILD](../e2e/smoke/BUILD).

@@ -275,19 +275,38 @@ def _dtc(
 
 def _dtb_impl(ctx):
     devicetree_toolchain_info = ctx.toolchains["//devicetree:toolchain_type"].devicetree_toolchain_info
-    split_sources = _split_sources(ctx.files.srcs, ["dts"])
+    split_sources = _split_sources(ctx.files.srcs, ["dts", "dtb"])
+    src = split_sources.src
+    from_dtb = src.extension == "dtb"
 
-    preprocessed = _preprocess(
-        ctx = ctx,
-        support_preprocess = devicetree_toolchain_info.preprocess,
-        src = split_sources.src,
-        include_files = split_sources.include_files,
-        out_attr = ctx.attr.out,
-        out_extension = "dtb",
-        default_preprocessopts = devicetree_toolchain_info.default_preprocessopts,
-        preprocessopts = ctx.attr.preprocessopts,
-        deps = ctx.attr.deps,
-    )
+    if from_dtb:
+        # A compiled blob is rewritten by `dtc`, typically to add padding or
+        # alignment that `fdtoverlay` strips. `dtc` detects the input format
+        # from the blob itself, so no `-I` is passed. An `-I dts` in
+        # `default_dtcopts` is deliberately not overridden here; that is a
+        # toolchain misconfiguration for a `.dtb` source, and `dtcopts` can
+        # set `-I dtb` since it comes after the defaults. It cannot be
+        # preprocessed, so `preprocessopts` would be silently dropped.
+        # `default_preprocessopts` of the toolchain are ignored on purpose, as
+        # they are meant for `.dts` sources.
+        if ctx.attr.preprocessopts:
+            fail("preprocessopts = {} specified, but {} is a .dtb, which cannot be preprocessed.".format(
+                ctx.attr.preprocessopts,
+                src.short_path,
+            ))
+        preprocessed = src
+    else:
+        preprocessed = _preprocess(
+            ctx = ctx,
+            support_preprocess = devicetree_toolchain_info.preprocess,
+            src = src,
+            include_files = split_sources.include_files,
+            out_attr = ctx.attr.out,
+            out_extension = "dtb",
+            default_preprocessopts = devicetree_toolchain_info.default_preprocessopts,
+            preprocessopts = ctx.attr.preprocessopts,
+            deps = ctx.attr.deps,
+        )
     out = _dtc(
         ctx = ctx,
         src = preprocessed,
@@ -299,6 +318,7 @@ def _dtb_impl(ctx):
         devicetree_toolchain_info = devicetree_toolchain_info,
         deps = ctx.attr.deps,
     )
+
     return [
         DefaultInfo(files = depset([out])),
         BaseDtbInfo(
@@ -349,21 +369,32 @@ dtb = rule(
             Setting this when
             [preprocessing](https://github.com/bazel-contrib/rules_devicetree/blob/main/docs/configuring_toolchain.md#supporting-c-preprocessor-directives)
             is not enabled is an error, because the flags would be silently
-            dropped.
+            dropped. Setting it on a `.dtb` source is an error for the same
+            reason, as a blob is never preprocessed. `default_preprocessopts`
+            of the toolchain are ignored for a `.dtb` source.
         """),
         "srcs": attr.label_list(
             doc = """List of sources.
 
-            There must be exactly one `.dts` file.
+            There must be exactly one `.dts` file, or exactly one `.dtb` file.
 
             `.dtsi` and `.h` files in the same directory or subdirectories may
             also be specified if you do not need extra search directories
             (`-i` option to `dtc`). If you do need to pair search
             directories with `.dtsi` and `.h` files, use
             [`devicetree_library()`](../devicetree_library.bzl/devicetree_library)
-            and add them to [`deps`](../dtb.bzl/dtb).
+            and add them to [`deps`](../dtb.bzl/dtb). Neither has any effect
+            on a `.dtb` source.
+
+            A `.dtb` file is rewritten with `dtc` and `dtcopts`. This is how
+            to add padding (`-p`) or alignment (`-a`) to the output of
+            [`dtb_composite()`](../dtb_composite.bzl/dtb_composite), which
+            `fdtoverlay` packs, or to a prebuilt blob. It is not preprocessed,
+            so `preprocessopts` is an error. `dtc` detects the input format
+            from the blob, so if `default_dtcopts` of the toolchain sets
+            `-I dts`, override it with `dtcopts = ["-I", "dtb", ...]`.
         """,
-            allow_files = [".dts", ".dtsi", ".h"],
+            allow_files = [".dts", ".dtb", ".dtsi", ".h"],
         ),
     },
     toolchains = [
