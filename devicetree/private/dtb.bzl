@@ -294,6 +294,15 @@ def _dtb_impl(ctx):
                 ctx.attr.preprocessopts,
                 src.short_path,
             ))
+
+        # Whether the output has symbols is decided by the input blob, so
+        # `-@` would be misleading at best. What `dtc` does with it depends
+        # on the version: 1.7.2 ignores it, 1.8 restores labels from
+        # `__symbols__` and warns for each one. Fail instead.
+        if ctx.attr.generate_symbols:
+            fail("generate_symbols = True specified, but {} is a .dtb, whose symbols come from the input. Set generate_symbols on the target that builds it instead.".format(
+                src.short_path,
+            ))
         preprocessed = src
     else:
         preprocessed = _preprocess(
@@ -319,12 +328,21 @@ def _dtb_impl(ctx):
         deps = ctx.attr.deps,
     )
 
-    return [
-        DefaultInfo(files = depset([out])),
-        BaseDtbInfo(
+    providers = [DefaultInfo(files = depset([out]))]
+    if from_dtb:
+        # Whether the output has symbols is decided by the input blob, not by
+        # `generate_symbols`, so forward what is known about the input.
+        base_dtb_targets = [target for target in ctx.attr.srcs if BaseDtbInfo in target]
+        if len(base_dtb_targets) > 1:
+            fail("Expect at most one target with BaseDtbInfo in srcs, got {}".format(
+                [target.label for target in base_dtb_targets],
+            ))
+        providers.extend([target[BaseDtbInfo] for target in base_dtb_targets])
+    else:
+        providers.append(BaseDtbInfo(
             generate_symbols = ctx.attr.generate_symbols,
-        ),
-    ]
+        ))
+    return providers
 
 dtb = rule(
     doc = """Build a base devicetree blob (DTB).
@@ -353,6 +371,9 @@ dtb = rule(
         "generate_symbols": attr.bool(doc = """Enable generation of symbols (-@).
 
             This is necessary if you are applying overlays on top of it.
+
+            Setting this on a `.dtb` source is an error; whether the output
+            has symbols is decided by the input.
         """),
         "out": attr.string(
             doc = """Output file name. This should end with `.dtb`.
@@ -393,6 +414,11 @@ dtb = rule(
             so `preprocessopts` is an error. `dtc` detects the input format
             from the blob, so if `default_dtcopts` of the toolchain sets
             `-I dts`, override it with `dtcopts = ["-I", "dtb", ...]`.
+            `generate_symbols` must not be set on it; whether the output has
+            symbols is decided by the input, whose `BaseDtbInfo` is forwarded.
+            A `.dtb` without one, such as a `dtb_composite()` output or a
+            prebuilt blob, yields none, so `dtb_composite()` cannot check
+            `generate_symbols` on it early.
         """,
             allow_files = [".dts", ".dtb", ".dtsi", ".h"],
         ),
