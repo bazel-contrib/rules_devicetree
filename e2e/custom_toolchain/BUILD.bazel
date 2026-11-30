@@ -64,7 +64,7 @@ dtb(
 
 sh_test(
     name = "empty_dtb_is_1024_bytes",
-    srcs = ["check_file_size.sh"],
+    srcs = ["@rules_devicetree_test_utils//:check_file_size.sh"],
     args = [
         "$(rootpath :empty)",
         "1024",
@@ -84,7 +84,7 @@ dtb(
 
 sh_test(
     name = "extra_dtcopts_dtb_is_2048_bytes",
-    srcs = ["check_file_size.sh"],
+    srcs = ["@rules_devicetree_test_utils//:check_file_size.sh"],
     args = [
         "$(rootpath :extra_dtcopts)",
         "2048",
