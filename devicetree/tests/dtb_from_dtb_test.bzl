@@ -15,6 +15,7 @@
 """Analysis tests for `dtb()` with a `.dtb` source."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//devicetree/private:base_dtb_info.bzl", "BaseDtbInfo")
 
 _TOOLCHAIN = "//devicetree/tests:dtcopts_toolchain"
 _PREPROCESSING_TOOLCHAIN = "//devicetree/tests:preprocessopts_toolchain"
@@ -79,11 +80,32 @@ def _dtb_from_dtb_test_impl(ctx):
     # there is no precedence to test here.
     asserts.false(env, "-I" in argv, "-I must not be passed, got {}".format(argv))
 
+    target = analysistest.target_under_test(env)
+    asserts.equals(
+        env,
+        ctx.attr.expect_base_dtb_info,
+        BaseDtbInfo in target,
+        "unexpected BaseDtbInfo presence on {}".format(target.label),
+    )
+    if ctx.attr.expect_base_dtb_info and BaseDtbInfo in target:
+        asserts.equals(
+            env,
+            ctx.attr.expected_generate_symbols,
+            target[BaseDtbInfo].generate_symbols,
+            "BaseDtbInfo.generate_symbols must be forwarded from the source",
+        )
+
     return analysistest.end(env)
 
 _ATTRS = {
+    "expect_base_dtb_info": attr.bool(
+        doc = "Whether the target is expected to carry `BaseDtbInfo`.",
+    ),
     "expected_flag_order": attr.string_list(
         doc = "Flags that must appear in the dtc command line, in this order.",
+    ),
+    "expected_generate_symbols": attr.bool(
+        doc = "Expected `BaseDtbInfo.generate_symbols`, if `expect_base_dtb_info`.",
     ),
 }
 

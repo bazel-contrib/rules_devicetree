@@ -267,9 +267,11 @@ and `deps` have no effect either. `default_dtcopts` from
 input format from the blob itself, so if `default_dtcopts` sets `-I dts`,
 override it with `dtcopts = ["-I", "dtb", ...]`.
 
-This works for any `.dtb`, including prebuilt ones. When the prebuilt blob is
-in the same package, set `out` so the output does not clash with the source
-file.
+This works for any `.dtb`, including prebuilt ones.
+
+The result can still be used as a `dtb_composite()` base. It carries the
+`BaseDtbInfo` of its source, if any, so the early `generate_symbols` check in
+`dtb_composite()` applies only when the source came from `dtb()`.
 
 For a concrete example, see
 [e2e/smoke/BUILD](../e2e/smoke/BUILD).

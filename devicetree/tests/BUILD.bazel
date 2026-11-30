@@ -247,6 +247,8 @@ dtb(
 
 dtb_from_dtb_test(
     name = "padded_composite_test",
+    # `dtb_composite()` carries no `BaseDtbInfo`, so neither does its padded copy.
+    expect_base_dtb_info = False,
     expected_flag_order = [
         "-a",
         "1024",
@@ -256,6 +258,44 @@ dtb_from_dtb_test(
         "-o",
     ],
     target_under_test = ":padded_composite",
+)
+
+# The `.dtb` output of a `dtb()` target keeps that target's `BaseDtbInfo`,
+# so it is still accepted as a `dtb_composite()` base.
+dtb(
+    name = "padded_base",
+    srcs = [":composite_base"],
+    dtcopts = [
+        "-p",
+        "0x1000",
+    ],
+    tags = ["manual"],
+)
+
+dtb_from_dtb_test(
+    name = "padded_base_test",
+    expect_base_dtb_info = True,
+    expected_flag_order = [
+        "-p",
+        "0x1000",
+        "-o",
+    ],
+    expected_generate_symbols = True,
+    target_under_test = ":padded_base",
+)
+
+# `generate_symbols` on a `.dtb` source is an error; symbols come from the input.
+dtb(
+    name = "generate_symbols_on_dtb",
+    srcs = [":composite_base"],
+    generate_symbols = True,
+    tags = ["manual"],
+)
+
+dtb_from_dtb_error_test(
+    name = "generate_symbols_on_dtb_test",
+    error_message = "whose symbols come from the input",
+    target_under_test = ":generate_symbols_on_dtb",
 )
 
 # A `.dtb` source is not preprocessed even when the toolchain preprocesses.
