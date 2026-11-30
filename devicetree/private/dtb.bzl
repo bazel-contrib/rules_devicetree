@@ -28,12 +28,12 @@ load(":utils.bzl", "utils")
 
 visibility("//devicetree/...")
 
-def _split_sources(srcs, src_extension):
+def _split_sources(srcs, src_extensions):
     """Split the list of `srcs`.
 
     Args:
         srcs: ctx.attr.srcs
-        src_extension: expected extension of the source file
+        src_extensions: accepted extensions of the single source file
 
     Returns:
         struct of these fields:
@@ -44,13 +44,16 @@ def _split_sources(srcs, src_extension):
     sources = []
     include_files = []
     for file in srcs:
-        if not file.extension == src_extension:
+        if file.extension not in src_extensions:
             include_files.append(file)
         else:
             sources.append(file)
 
     if len(sources) != 1:
-        fail("Expect exactly one .{} file in srcs, got {}".format(src_extension, sources))
+        fail("Expect exactly one {} file in srcs, got {}".format(
+            " or ".join(["." + ext for ext in src_extensions]),
+            sources,
+        ))
 
     return struct(
         src = sources[0],
@@ -272,7 +275,7 @@ def _dtc(
 
 def _dtb_impl(ctx):
     devicetree_toolchain_info = ctx.toolchains["//devicetree:toolchain_type"].devicetree_toolchain_info
-    split_sources = _split_sources(ctx.files.srcs, "dts")
+    split_sources = _split_sources(ctx.files.srcs, ["dts"])
 
     preprocessed = _preprocess(
         ctx = ctx,
@@ -371,7 +374,7 @@ dtb = rule(
 
 def _dtbo_impl(ctx):
     devicetree_toolchain_info = ctx.toolchains["//devicetree:toolchain_type"].devicetree_toolchain_info
-    split_sources = _split_sources(ctx.files.srcs, "dtso")
+    split_sources = _split_sources(ctx.files.srcs, ["dtso"])
 
     preprocessed = _preprocess(
         ctx = ctx,
